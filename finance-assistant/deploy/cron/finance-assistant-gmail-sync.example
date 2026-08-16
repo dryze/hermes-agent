@@ -1,0 +1,6 @@
+# Replace <PROJECT_PATH> with the absolute checkout path. Install with `crontab -e`.
+# The non-blocking lock prevents overlapping runs; output contains the
+# date/window, dry-run mode, bank/status categories, and aggregate operational
+# counts. It excludes credentials, tokens, sender addresses, Gmail message IDs,
+# filenames/message bodies, and merchant/card/transaction details.
+15 6 * * * cd -- <PROJECT_PATH> && flock --nonblock <PROJECT_PATH>/data/finance-assistant-gmail-sync.lock <PROJECT_PATH>/.venv/bin/python -m app.main gmail-daily-sync >> <PROJECT_PATH>/data/logs/gmail-daily-sync.log 2>&1

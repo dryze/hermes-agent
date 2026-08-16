@@ -35,6 +35,7 @@ python -m app.main init
 python -m app.main init
 python -m app.main gmail-auth
 python -m app.main gmail-sync --dry-run
+python -m app.main gmail-daily-sync --dry-run
 python -m app.main sync       # sonraki faz: rapor/senkronizasyon işlemleri
 python -m app.main parse /path/to/statement.pdf
 python -m app.main ingest                 # data/inbox altındaki PDF'ler
@@ -252,3 +253,73 @@ katmandır. Gmail mesajlarına label eklenmez, read/unread durumu değiştirilme
 - Gmail body database'e kaydedilmez ve PDF üçüncü parti AI servisine gönderilmez.
 - OAuth token yenilenemezse, credentials eksikse veya Gmail API 429/5xx sonrası
   sınırlı retry başarısız olursa komut güvenli hata ile sonlanır.
+
+### Günlük Gmail sync çalıştırıcısı
+
+Otomasyon için `gmail-daily-sync`, varsayılan olarak bugün dahil son iki takvim
+gününü tarar. `--days` pencereyi, `--until YYYY-MM-DD` ise pencerenin bitişini
+değiştirir. `--bank` ve `--dry-run` seçenekleri mevcut `gmail-sync` komutuyla
+aynı anlamdadır:
+
+```bash
+uv run python -m app.main gmail-daily-sync
+uv run python -m app.main gmail-daily-sync --days 3 --bank enpara --dry-run
+```
+
+Çalıştırıcı Gmail veya ingestion mantığını kopyalamaz; mevcut `gmail-sync`
+akışını çağırır. Başarısızlıkta nonzero dönüş kodu verir ve tarih/pencere,
+dry-run modu, banka ve durum kategorileri (tekil sonuç durumları dahil) ile
+toplu operasyonel sayaçları loglar. Kimlik bilgileri, token'lar, sender
+adresleri, Gmail mesaj kimlikleri, dosya adları ve e-posta gövdeleri ile
+merchant, kart ve işlem detayları loglanmaz. Analiz ve dashboard hâlâ
+salt-okunurdur; yalnızca ingestion yerel veritabanına yazabilir.
+
+#### systemd user timer
+
+Önce OAuth kurulumu ve `python -m app.main init` tamamlanmalı, ardından aşağıdaki
+komutlarda `<PROJECT_PATH>` mutlak checkout yolu ile değiştirilmelidir. Unit
+şablonları `.venv/bin/python` kullandığı ve servisin `WorkingDirectory` değerini
+proje köküne ayarladığı için kurulum o ortamın mevcut olmasını bekler. Aşağıdaki
+`<PROJECT_PATH>` değiştirme işlemi yeni çalışma dizini kullanımını da kapsar:
+
+```bash
+mkdir -p ~/.config/systemd/user
+sed "s#<PROJECT_PATH>#$PWD#g" deploy/systemd/finance-assistant-gmail-sync.service \
+  > ~/.config/systemd/user/finance-assistant-gmail-sync.service
+cp deploy/systemd/finance-assistant-gmail-sync.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now finance-assistant-gmail-sync.timer
+```
+
+Durum ve loglar:
+
+```bash
+systemctl --user status finance-assistant-gmail-sync.timer
+systemctl --user list-timers finance-assistant-gmail-sync.timer
+journalctl --user -u finance-assistant-gmail-sync.service
+```
+
+Devre dışı bırakmak için:
+
+```bash
+systemctl --user disable --now finance-assistant-gmail-sync.timer
+rm ~/.config/systemd/user/finance-assistant-gmail-sync.service \
+   ~/.config/systemd/user/finance-assistant-gmail-sync.timer
+systemctl --user daemon-reload
+```
+
+Service içindeki non-blocking `flock` kilidi aynı anda iki sync çalışmasını
+engeller. Timer'ın `Persistent=true` olması, kullanıcı kapalıyken kaçırılan
+çalışmayı sonraki uygun oturumda tetikler.
+
+#### Cron alternatifi
+
+`deploy/cron/finance-assistant-gmail-sync.example` içindeki `<PROJECT_PATH>`
+yer tutucusunu değiştirip satırı `crontab -e` içine ekleyin. Satır önce proje
+köküne geçer; bu nedenle aynı yer tutucu değiştirme işlemi `cd` kullanımını da
+kapsar. Örnek günlük çalışma 06:15'tedir; çıktı proje altındaki `data/logs/`
+dosyasına gider ve aynı non-blocking kilidi kullanır.
+
+İş Bankası Maximum ve Axess için sender discovery henüz tamamlanmadığından
+gerçek sender adresleri yerel `config/banks.yaml` içine eklenene kadar bu
+bankalar fail-closed biçimde atlanır. Günlük çalıştırıcı bu önkoşulu aşmaz.

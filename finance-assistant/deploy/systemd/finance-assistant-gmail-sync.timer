@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily local finance assistant Gmail sync timer
+
+[Timer]
+OnCalendar=*-*-* 06:15:00
+Persistent=true
+RandomizedDelaySec=15m
+Unit=finance-assistant-gmail-sync.service
+
+[Install]
+WantedBy=timers.target

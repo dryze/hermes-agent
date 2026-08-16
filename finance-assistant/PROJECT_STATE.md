@@ -19,27 +19,35 @@ Parser registry ve banka-özel parserlar transaction üretir; IngestionService a
 - `statement_completeness()` legacy audit eksikliğini ayrı durum olarak ele alacak şekilde uygulandı.
 
 ## Current
-- Proje ilk tamamlanabilir sürüm kapsamına ulaştı: ingestion, merkezi analiz,
-  deterministik kategorizasyon, privacy-safe raporlama ve read-only dashboard
-  birlikte çalışıyor.
+- İlk kullanılabilir sürümün ötesinde kalite ve işletim iyileştirmeleri sürüyor;
+  proje tamamlanmış kabul edilmiyor.
 - Kategori kuralları genişletildi; gerçek DuckDB değiştirilmedi.
 - `report --month YYYY-MM --output-dir PATH` deterministik CSV ve HTML üretir.
 - `dashboard` komutu Streamlit dashboard'u başlatır. Dashboard yalnızca analiz
   servisini okur; merchant açıklaması, kart bilgisi ve transaction kimliği
   göstermez.
+- `gmail-daily-sync`, varsayılan son iki takvim günü için bounded Gmail sync
+  sağlar; systemd user timer ve cron şablonları proje kökü, ortak non-blocking
+  lock ve güvenli operasyon logları ile dokümante edildi.
 
 ## Next
 - İş Bankası ve Axess için gerçek yeni Gmail mesajlarında sender discovery ve
   kontrollü canlı ingest smoke testi.
-- Yeni banka formatları veya kullanıcıdan gelen kategori düzeltmeleri olursa
-  TDD ile eklenebilir.
+- Aylık analiz/rapor karşılaştırmalarının ve 3/6/12 aylık trend sözleşmesinin
+  dashboard/rapor çıktılarında eksiksiz olduğunun gap review'u.
+- Deterministik kategori kapsamı, banka ücret/aidat uyarıları ve hata/uyarı
+  görünürlüğü için davranışsal testlerle sınırlı iyileştirme.
+- Backup/restore ve operasyon dokümantasyonunun mevcut read-only/mahremiyet
+  sınırlarıyla uyumlu değerlendirilmesi.
 
 ## Issues
 - İş Bankası ve Axess Gmail sender yapılandırması gerçek yeni e-postalarla discovery bekliyor.
 - Eski importlar için doğrulanabilir processing audit kaydı yok; sahte backfill yapılmayacak.
+- Gerçek Gmail çağrısı ve canlı systemd/cron sync smoke testi credential ve
+  gerçek yeni e-posta gerektiriyor; bu dış blocker kod geliştirmelerini durdurmuyor.
 
 ## Validation
-- Full tests: PASS — `.venv/bin/pytest -q` → 77 passed.
+- Full tests: PASS — `.venv/bin/pytest -q` → 87 passed.
 - Targeted analysis/ingestion/reporting tests: PASS — 22 passed.
 - Real DB read-only audit: PASS — 3 statements, 74 linked transactions; isbank_maximum 19, axess 52, enpara 3.
 - Processing audit: PASS — enpara has 2 `SKIPPED_DUPLICATE` rows; no successful ingestion audit exists.
@@ -59,3 +67,5 @@ Parser registry ve banka-özel parserlar transaction üretir; IngestionService a
 - CSV/HTML report writes are atomic and fail closed on symlink targets.
 - Compile: PASS — `.venv/bin/python -m compileall -q app tests dashboard`.
 - Diff check: PASS — `git diff --check`.
+- Daily sync review: PASS — bounded date window, arbitrary-cwd deployment,
+  shared lock, safe logging, and systemd/cron templates independently reviewed.

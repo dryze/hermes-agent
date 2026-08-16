@@ -1,0 +1,9 @@
+[Unit]
+Description=Local finance assistant bounded Gmail sync
+
+[Service]
+Type=oneshot
+# Replace <PROJECT_PATH> with the absolute checkout path when installing.
+# flock prevents overlapping timer-triggered syncs.
+WorkingDirectory=<PROJECT_PATH>
+ExecStart=/usr/bin/flock --nonblock <PROJECT_PATH>/data/finance-assistant-gmail-sync.lock <PROJECT_PATH>/.venv/bin/python -m app.main gmail-daily-sync

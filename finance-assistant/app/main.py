@@ -78,10 +78,10 @@ def gmail_auth_command() -> int:
     return 0
 
 
-def gmail_sync_command(*, since: str | None, month: str | None, bank: str | None, dry_run: bool) -> int:
+def gmail_sync_command(*, since: str | None, month: str | None, until: date | None = None, bank: str | None, dry_run: bool) -> int:
     if since and month:
         raise ValueError("Use either --since or --month, not both")
-    end = date.today()
+    end = until or date.today()
     if month:
         start = date.fromisoformat(f"{month}-01")
         end = (date(start.year + (start.month == 12), 1 if start.month == 12 else start.month + 1, 1) - timedelta(days=1))
@@ -89,6 +89,8 @@ def gmail_sync_command(*, since: str | None, month: str | None, bank: str | None
         start = date.fromisoformat(since)
     else:
         start = end - timedelta(days=90)
+    if start > end:
+        raise ValueError("since must not be after until")
     config = load_config(ROOT / "config")
     credentials = GmailAuthenticator(SECRETS_DIR / "gmail_credentials.json", SECRETS_DIR / "gmail_token.json").authorize()
     source = GmailSource(client=GmailClient.from_credentials(credentials), ingestion_service=build_ingestion_service(), config=config)
@@ -110,6 +112,24 @@ def gmail_sync_command(*, since: str | None, month: str | None, bank: str | None
     logger.info("Duplicates: %d", summary.duplicates)
     logger.info("Failed: %d", summary.failed)
     return 0 if summary.failed == 0 else 1
+
+
+def daily_sync_window(*, today: date | None = None, days: int = 2) -> tuple[date, date]:
+    if days <= 0:
+        raise ValueError("days must be positive")
+    end = today or date.today()
+    return end - timedelta(days=days - 1), end
+
+
+def gmail_daily_sync_command(
+    *, days: int = 2, until: str | None = None, bank: str | None = None, dry_run: bool = False
+) -> int:
+    end = date.fromisoformat(until) if until else date.today()
+    start, end = daily_sync_window(today=end, days=days)
+    logger.info("Gmail daily sync window: %s through %s%s", start, end, " (dry-run)" if dry_run else "")
+    return gmail_sync_command(
+        since=start.isoformat(), month=None, until=end, bank=bank, dry_run=dry_run
+    )
 
 
 def _log_result(result) -> None:
@@ -189,6 +209,11 @@ def build_parser() -> argparse.ArgumentParser:
     scope.add_argument("--month", help="YYYY-MM")
     gmail.add_argument("--bank", choices=("isbank_maximum", "axess", "enpara"))
     gmail.add_argument("--dry-run", action="store_true")
+    daily = subparsers.add_parser("gmail-daily-sync", help="Sync a bounded recent Gmail window")
+    daily.add_argument("--days", type=int, default=2, help="Number of calendar days ending today (default: 2)")
+    daily.add_argument("--until", help="Window end date, YYYY-MM-DD (default: today)")
+    daily.add_argument("--bank", choices=("isbank_maximum", "axess", "enpara"))
+    daily.add_argument("--dry-run", action="store_true")
     inspect = subparsers.add_parser("inspect-pdf")
     inspect.add_argument("pdf_path")
     analyze = subparsers.add_parser("analyze")
@@ -221,6 +246,12 @@ def main() -> int:
             return gmail_sync_command(since=args.since, month=args.month, bank=args.bank, dry_run=args.dry_run)
         except (GmailApiError, GmailAuthError, GmailConfigError, ValueError) as exc:
             logger.error("Gmail sync failed: %s", exc)
+            return 1
+    if args.command == "gmail-daily-sync":
+        try:
+            return gmail_daily_sync_command(days=args.days, until=args.until, bank=args.bank, dry_run=args.dry_run)
+        except (GmailApiError, GmailAuthError, GmailConfigError, ValueError) as exc:
+            logger.error("Gmail daily sync failed: %s", exc)
             return 1
     if args.command == "inspect-pdf":
         return inspect_pdf_command(args.pdf_path)
